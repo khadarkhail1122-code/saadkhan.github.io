@@ -1,0 +1,6 @@
+import { auth } from "../../firebase.js";
+import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { isAdmin } from "./access.js";
+const form=document.getElementById('loginForm'), password=document.getElementById('password'), error=document.getElementById('loginError'), submit=form.querySelector('[type=submit]');
+document.getElementById('togglePassword').addEventListener('click',()=>{const show=password.type==='password';password.type=show?'text':'password';document.getElementById('togglePassword').textContent=show?'Hide':'Show'});
+form.addEventListener('submit',async e=>{e.preventDefault();error.textContent='';submit.disabled=true;try{const {user}=await signInWithEmailAndPassword(auth,document.getElementById('email').value.trim(),password.value);if(!await isAdmin(user)){await signOut(auth);throw new Error('not-admin')}location.replace('dashboard.html');}catch(e){console.error(e);error.textContent=e.message==='not-admin'?'This account is not authorised as an administrator.': 'Sign-in failed. Check credentials, connection and Firebase setup.'; if(auth.currentUser) await signOut(auth).catch(console.error);}finally{submit.disabled=false;}});
