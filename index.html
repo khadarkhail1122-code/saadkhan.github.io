@@ -873,32 +873,43 @@
   var playSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
   var arrowSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
 
+  function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function renderProjects(){
+  grid.innerHTML='';
   PROJECTS.forEach(function(p, i){
     var card = document.createElement("article");
     card.className = "card reveal";
     card.setAttribute("data-cat", p.cat);
     card.innerHTML =
       '<button type="button" class="thumb" data-video="' + i + '" aria-label="Play video: ' + p.title + '">' +
-        '<img src="assets/thumbs/' + p.id + '.jpg" alt="Video thumbnail for ' + p.title + ' — ' + p.desc + '" loading="lazy" width="1280" height="720" />' +
-        '<span class="chip">' + p.label + '</span>' +
+        '<img src="https://i.ytimg.com/vi/' + p.id + '/hqdefault.jpg" alt="Video thumbnail for ' + esc(p.title) + '" loading="lazy" width="1280" height="720" />' +
+        '<span class="chip">' + esc(p.label) + '</span>' +
         '<span class="play">' + playSvg + '</span>' +
       '</button>' +
       '<div class="card-body">' +
-        '<h3>' + p.title + '</h3>' +
-        '<p>' + p.desc + '</p>' +
+        '<h3>' + esc(p.title) + '</h3>' +
+        '<p>' + esc(p.desc) + '</p>' +
         '<button type="button" class="watch" data-video="' + i + '">Watch video ' + arrowSvg + '</button>' +
       '</div>';
     grid.appendChild(card);
   });
+  }
+  renderProjects();
+  window.__portfolioSync = function(list){
+    var seen = {};
+    PROJECTS.forEach(function(p){ seen[p.id]=true; });
+    var added = [];
+    list.forEach(function(p){ if(p.id && !seen[p.id]){ seen[p.id]=true; added.push(p); } });
+    if(added.length){ PROJECTS = added.concat(PROJECTS); renderProjects(); }
+  };
 
   /* ---------- Filters ---------- */
   var filters = Array.prototype.slice.call(document.querySelectorAll(".filter"));
-  var cards = Array.prototype.slice.call(grid.querySelectorAll(".card"));
   filters.forEach(function(btn){
     btn.addEventListener("click", function(){
       var f = btn.getAttribute("data-filter");
       filters.forEach(function(b){ b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
-      cards.forEach(function(card){
+      Array.prototype.slice.call(grid.querySelectorAll(".card")).forEach(function(card){
         var show = f === "all" || card.getAttribute("data-cat") === f;
         card.classList.toggle("hide", !show);
         if (show) card.classList.add("in");
@@ -1017,6 +1028,25 @@
     }
   });
 })();
+</script>
+<script type="module">
+/* Admin panel sync: new videos added from /admin appear here automatically */
+try {
+  const { db } = await import('./firebase.js');
+  const { collection, onSnapshot } = await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');
+  const { getYouTubeVideoId } = await import('./youtube.js');
+  onSnapshot(collection(db, 'projects'), (snap) => {
+    const list = snap.docs.map(d => {
+      const p = d.data();
+      const id = getYouTubeVideoId(p.videoUrl ?? p.link ?? '');
+      const label = String(p.category || 'Commercial').trim();
+      const low = label.toLowerCase();
+      const cat = low.includes('food') ? 'food' : low.includes('product') ? 'product' : low.includes('intro') ? 'intro' : 'commercial';
+      return { id, title: p.title ?? p.name ?? 'Untitled project', cat, label, desc: p.description ?? '', time: p.createdAt?.seconds ?? 0 };
+    }).filter(p => p.id).sort((a,b) => b.time - a.time);
+    if (window.__portfolioSync) window.__portfolioSync(list);
+  }, (err) => console.warn('Admin projects sync unavailable', err));
+} catch (e) { console.warn('Admin sync unavailable', e); }
 </script>
 </body>
 </html>
